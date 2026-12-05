@@ -60,6 +60,9 @@ func _ready() -> void:
 	_footer_label.text = _format_footer(_display_version)
 
 	_connect_signals()
+	var telemetry := _telemetry()
+	if telemetry != null:
+		telemetry.watch(_updater)
 	_updater.start_check()
 
 
@@ -111,6 +114,9 @@ func _try_software_renderer_fallback() -> bool:
 	)
 	if not is_software:
 		return false
+	var telemetry := _telemetry()
+	if telemetry != null:
+		telemetry.event("renderer_fallback", {"adapter": adapter})
 	OS.set_restart_on_exit(true, PackedStringArray(["--rendering-method", "gl_compatibility"]))
 	get_tree().quit(0)
 	return true
@@ -217,6 +223,9 @@ func _enter_game() -> void:
 			return
 		_load_native_extension()
 		_reload_game_theme()
+	var telemetry := _telemetry()
+	if telemetry != null:
+		telemetry.event("game_enter")
 	var err := get_tree().change_scene_to_file("res://main.tscn")
 	if err != OK:
 		push_error("[KO-Updater] Failed to start game scene (err %d)" % err)
@@ -279,3 +288,7 @@ func _apply_status(message: String, variation: StringName, font_size: int) -> vo
 func _format_footer(version: String = "") -> String:
 	var resolved := version if not version.is_empty() else _display_version
 	return ("KO Client v" + resolved) if not resolved.is_empty() else ""
+
+
+func _telemetry() -> Node:
+	return get_node_or_null("/root/Telemetry")

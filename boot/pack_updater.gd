@@ -4,6 +4,7 @@ extends Node
 signal check_started
 signal version_detected(version: String)
 signal pack_download_started(pack_id: String, shown_pct: float, step_caption: String)
+signal pack_finished(pack_id: String, size_bytes: int, download_ms: int, extract_ms: int)
 signal download_progress_changed(shown_pct: float, step_caption: String)
 signal extract_started(shown_pct: float)
 signal update_completed(needs_restart: bool, version: String)
@@ -62,6 +63,8 @@ var _last_emitted_pct := -1.0
 var _last_pct_int := -1
 var _current_pack: PackTask = null
 var _current_download_path := ""
+var _pack_download_t0 := 0
+var _pack_extract_t0 := 0
 var _needs_restart := false
 
 
@@ -221,6 +224,8 @@ func _download_next() -> void:
 	_current_download_path = _data_dir.path_join(_current_pack.id + suffix)
 	PackUpdaterIO.remove_if_exists(_current_download_path)
 
+	_pack_download_t0 = Time.get_ticks_msec()
+	_pack_extract_t0 = 0
 	pack_download_started.emit(_current_pack.id, _shown_pct, _step_caption(_shown_pct))
 	download_request.download_file = _current_download_path
 	var err := download_request.request(_current_pack.url, PackedStringArray(), HTTPClient.METHOD_GET)
@@ -281,6 +286,7 @@ func _start_extract() -> void:
 	_last_emitted_pct = _shown_pct
 	extract_started.emit(_shown_pct)
 
+	_pack_extract_t0 = Time.get_ticks_msec()
 	var tmp_pck_path := _data_dir.path_join(_current_pack.id + ".pck.tmp")
 	PackUpdaterIO.remove_if_exists(tmp_pck_path)
 	_wait_extract_worker()
@@ -321,6 +327,11 @@ func _finalize_pack(staged_pck: String, staged_dlls: Dictionary) -> void:
 		_cleanup_staged_files(staged_pck, staged_dlls)
 		update_failed.emit(swap_error, false)
 		return
+
+	var now := Time.get_ticks_msec()
+	var download_ms := (_pack_extract_t0 - _pack_download_t0) if _pack_extract_t0 > 0 else (now - _pack_download_t0)
+	var extract_ms := (now - _pack_extract_t0) if _pack_extract_t0 > 0 else 0
+	pack_finished.emit(_current_pack.id, _current_pack.size, download_ms, extract_ms)
 
 	if _current_pack.is_main and not staged_dlls.is_empty():
 		for dll_name in staged_dlls.keys():
